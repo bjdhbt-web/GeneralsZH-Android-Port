@@ -1,0 +1,72 @@
+name: Abodeh Play Compat2 - one test APK
+on:
+  push:
+    branches:
+      - fix/abodeh-play-modern-performance-20261229
+    paths:
+      - '.github/workflows/abodeh-modern-compat2-test.yml'
+permissions:
+  contents: read
+concurrency:
+  group: abodeh-compat2-test
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/abodeh-play-modern-performance-20261229
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Free space on ephemeral runner
+        run: |
+          set -euxo pipefail
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android /usr/local/.ghcup
+          df -h /
+      - name: Run source checks and dual-engine build
+        env:
+          GX_REPO_DIR: ${{ github.workspace }}
+          GX_SKIP_GIT_PULL: '1'
+          GX_BUILD_LOG: ${{ runner.temp }}/abodeh-compat2.log
+          GX_CCACHE_SIZE: 2G
+          CMAKE_BUILD_PARALLEL_LEVEL: '3'
+          VCPKG_MAX_CONCURRENCY: '3'
+        run: |
+          set -euo pipefail
+          bash scripts/qa/test-modern-performance.sh
+          bash scripts/build/android/build-latest-10321-wsl.sh
+      - name: Verify test APK version and contents
+        run: |
+          set -euo pipefail
+          apk=GeneralsZH-AbodehPlay-1.3.0-compat2-vc10321.apk
+          test -s "$apk"
+          /opt/android-sdk/build-tools/35.0.0/apksigner verify --print-certs "$apk"
+          /opt/android-sdk/build-tools/35.0.0/aapt dump badging "$apk" > apk-badging.txt
+          grep -F "package: name='com.generalsx.zerohour' versionCode='10321' versionName='1.3.0-abodeh-compat2'" apk-badging.txt
+          unzip -Z1 "$apk" > apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libmain.so' apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libmain60.so' apk-entries.txt
+          sha256sum "$apk" | tee apk-sha256.txt
+      - name: Upload single test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Abodeh-Play-Compat2-vc10321
+          path: |
+            GeneralsZH-AbodehPlay-1.3.0-compat2-vc10321.apk
+            apk-sha256.txt
+            apk-badging.txt
+          retention-days: 1
+          if-no-files-found: error
+      - name: Tail failure log
+        if: failure()
+        run: |
+          if [ -f "${{ runner.temp }}/abodeh-compat2.log" ]; then
+            tail -150 "${{ runner.temp }}/abodeh-compat2.log"
+          fi

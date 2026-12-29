@@ -26,9 +26,9 @@ def check(condition: bool, message: str) -> None:
 version = re.search(r"(?m)^\s*versionCode\s*\(.*:\s*(\d+)\)", gradle)
 check(bool(version), "Missing default versionCode")
 if version:
-    check(int(version.group(1)) > 10322,
-          "APK versionCode must be newer than the installed Compat3 (10322)")
-check("1.3.0-abodeh-compat4" in gradle,
+    check(int(version.group(1)) > 10323,
+          "APK versionCode must be newer than the installed Compat4 (10323)")
+check("1.3.0-abodeh-compat5" in gradle,
       "Unexpected versionName (check this preflight when shipping an update)")
 check(bool(re.search(r"\bminSdk\s+28\b", gradle)), "Native build requires API 28+")
 check(bool(re.search(r"\btargetSdk\s+35\b", gradle)), "Unexpected targetSdk")

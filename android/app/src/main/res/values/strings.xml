@@ -438,4 +438,17 @@
     <string name="app_update_download_failed">App update download failed: %1$s</string>
     <string name="app_update_install_failed">Could not open the Android installer.</string>
 
+    <string name="modern_profile_title">Modern device performance</string>
+    <string name="modern_profile_off">Off · your settings unchanged</string>
+    <string name="modern_profile_active">Active · %1$dp</string>
+    <string name="modern_profile_desc">Optional profiles for recent GPUs. Reduce rendering work while keeping the game simulation and textures intact.</string>
+    <string name="modern_profile_smooth">Modern smooth · 720p</string>
+    <string name="modern_profile_quality">Modern quality · 900p</string>
+    <string name="modern_profile_restore">Restore previous graphics</string>
+    <string name="modern_profile_help">Applies on the next launch. Keeps your current renderer and simulation tick rate. Reduces heat effects, 3D shadows, anti-aliasing and particle load; requests sustained performance when the phone supports it. FPS depends on your device and battle size.</string>
+    <string name="modern_profile_saved">Modern graphics saved. Restart the game to apply.</string>
+    <string name="modern_profile_restored">Previous graphics restored. Restart the game to apply.</string>
+    <string name="modern_profile_error">Could not save graphics profile: %1$s</string>
+    <string name="setup_resolution_900_short">900p</string>
+    <string name="setup_resolution_900_desc">Higher detail render resolution for modern phones.</string>
 </resources>

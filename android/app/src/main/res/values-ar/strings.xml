@@ -411,4 +411,17 @@
     <string name="app_update_download_failed">فشل تنزيل تحديث التطبيق: %1$s</string>
     <string name="app_update_install_failed">تعذر فتح شاشة تثبيت التحديث.</string>
 
+    <string name="modern_profile_title">أداء الأجهزة الحديثة</string>
+    <string name="modern_profile_off">متوقف · إعداداتك محفوظة</string>
+    <string name="modern_profile_active">مفعّل · %1$dp</string>
+    <string name="modern_profile_desc">أوضاع اختيارية لمعالجات الرسوم الحديثة تقلّل عبء العرض مع الحفاظ على المحاكاة وجودة الخامات.</string>
+    <string name="modern_profile_smooth">سلاسة حديثة · 720p</string>
+    <string name="modern_profile_quality">جودة حديثة · 900p</string>
+    <string name="modern_profile_restore">استعادة إعدادات الرسوم السابقة</string>
+    <string name="modern_profile_help">يُطبّق عند تشغيل اللعبة من جديد. لا يغيّر محرك الرسم أو سرعة المحاكاة. يقلّل تأثيرات الحرارة والظلال ثلاثية الأبعاد وتنعيم الحواف والجزيئات، ويطلب أداءً مستداماً من الهاتف إن كان مدعوماً. الإطارات تعتمد على الجهاز وحجم المعركة.</string>
+    <string name="modern_profile_saved">تم حفظ وضع الأداء. أعد تشغيل اللعبة لتطبيقه.</string>
+    <string name="modern_profile_restored">تمت استعادة إعدادات الرسوم. أعد تشغيل اللعبة.</string>
+    <string name="modern_profile_error">تعذّر حفظ وضع الأداء: %1$s</string>
+    <string name="setup_resolution_900_short">900p</string>
+    <string name="setup_resolution_900_desc">دقة عرض أعلى للهواتف الحديثة.</string>
 </resources>

@@ -511,6 +511,7 @@ public class SetupActivity extends Activity {
                 buildSimRateSection(page);
                 buildRenderBackendSection(page);
                 buildResolutionSection(page);
+                buildModernPerformanceSection(page);
                 // Custom Vulkan driver / dxvk.conf only matter when Vulkan is
                 // the selected backend -- the GLES/GLES+ANGLE paths never
                 // touch DXVK at all, see
@@ -1214,6 +1215,7 @@ public class SetupActivity extends Activity {
     private static final int RES_PRESET_AUTO = 0;
     private static final int RES_PRESET_600 = 1;
     private static final int RES_PRESET_720 = 2;
+    private static final int RES_PRESET_900 = 3;
 
     private int readResolutionPreset() {
         String value = readKeyValueFile(optionsIniFile()).get("Resolution");
@@ -1226,6 +1228,7 @@ public class SetupActivity extends Activity {
                 int h = Integer.parseInt(parts[1]);
                 if (Math.abs(h - 600) <= 24) return RES_PRESET_600;
                 if (Math.abs(h - 720) <= 24) return RES_PRESET_720;
+                if (Math.abs(h - 900) <= 24) return RES_PRESET_900;
             } catch (NumberFormatException ignored) {
             }
         }
@@ -1256,7 +1259,7 @@ public class SetupActivity extends Activity {
         if (preset == RES_PRESET_AUTO) {
             prefs.remove("Resolution");
         } else {
-            int targetHeight = preset == RES_PRESET_600 ? 600 : 720;
+            int targetHeight = preset == RES_PRESET_600 ? 600 : (preset == RES_PRESET_900 ? 900 : 720);
             int[] res = resolutionForHeight(targetHeight);
             if (res == null) {
                 return;
@@ -1272,6 +1275,8 @@ public class SetupActivity extends Activity {
                 return getString(R.string.setup_resolution_600_short);
             case RES_PRESET_720:
                 return getString(R.string.setup_resolution_720_short);
+            case RES_PRESET_900:
+                return getString(R.string.setup_resolution_900_short);
             default:
                 return getString(R.string.setup_resolution_auto_short);
         }
@@ -1283,6 +1288,8 @@ public class SetupActivity extends Activity {
                 return R.string.setup_resolution_600_desc;
             case RES_PRESET_720:
                 return R.string.setup_resolution_720_desc;
+            case RES_PRESET_900:
+                return R.string.setup_resolution_900_desc;
             default:
                 return R.string.setup_resolution_auto_desc;
         }
@@ -1299,7 +1306,8 @@ public class SetupActivity extends Activity {
         CharSequence[] labels = new CharSequence[] {
             getString(R.string.setup_resolution_auto_short),
             getString(R.string.setup_resolution_600_short),
-            getString(R.string.setup_resolution_720_short)
+            getString(R.string.setup_resolution_720_short),
+            getString(R.string.setup_resolution_900_short)
         };
 
         UiKit.segmented(content, labels, current, index -> {
@@ -1310,6 +1318,161 @@ public class SetupActivity extends Activity {
 
         UiKit.supporting(content, getString(resolutionPresetDescription(current)));
         UiKit.helpText(content, getString(R.string.setup_resolution_help));
+    }
+
+    // Abodeh Play: opt-in graphics profile for modern phones. No native simulation
+    // mode, Vulkan driver, game folder, subscription or online session is modified.
+    private static final String PREF_MODERN_STATE = "abodeh_modern_profile_v1";
+
+    static boolean modernPerformanceEnabled(android.content.Context ctx) {
+        return ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .contains(PREF_MODERN_STATE);
+    }
+
+    private org.json.JSONObject readModernState() throws org.json.JSONException {
+        String stored = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_MODERN_STATE, null);
+        return stored == null ? null : new org.json.JSONObject(stored);
+    }
+
+    private static org.json.JSONObject modernMapJson(java.util.Map<String, String> values)
+            throws org.json.JSONException {
+        org.json.JSONObject obj = new org.json.JSONObject();
+        for (java.util.Map.Entry<String, String> e : values.entrySet()) {
+            obj.put(e.getKey(), e.getValue() == null ? org.json.JSONObject.NULL : e.getValue());
+        }
+        return obj;
+    }
+
+    private static java.util.Map<String, String> modernJsonMap(org.json.JSONObject obj)
+            throws org.json.JSONException {
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        java.util.Iterator<String> keys = obj.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            values.put(key, obj.isNull(key) ? null : obj.getString(key));
+        }
+        return values;
+    }
+
+    private java.util.Map<String, String> modernOptions() throws java.io.IOException {
+        File target = optionsIniFile();
+        File source = target.isFile() ? target : defaultOptionsIniFile();
+        if (source == null || !source.isFile() || !source.canRead()) {
+            throw new java.io.IOException("Options.ini or DefaultOptions.ini not available");
+        }
+        java.util.Map<String, String> data = readKeyValueFile(source);
+        if (data.isEmpty()) throw new java.io.IOException("Options file is empty");
+        return data;
+    }
+
+    private void saveModernOptions(java.util.Map<String, String> values)
+            throws java.io.IOException {
+        File target = optionsIniFile();
+        File parent = target.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+            throw new java.io.IOException("Options folder unavailable");
+        }
+        android.util.AtomicFile file = new android.util.AtomicFile(target);
+        java.io.FileOutputStream stream = null;
+        try {
+            stream = file.startWrite();
+            StringBuilder contents = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : values.entrySet()) {
+                contents.append(e.getKey()).append(" = ").append(e.getValue()).append('\n');
+            }
+            stream.write(contents.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            file.finishWrite(stream);
+            stream = null;
+            if (!readKeyValueFile(target).equals(values)) {
+                throw new java.io.IOException("Options verification failed");
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            if (stream != null) file.failWrite(stream);
+            throw e;
+        }
+    }
+
+    private void applyModernPerformance(int height) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String oldState = prefs.getString(PREF_MODERN_STATE, null);
+        try {
+            java.util.Map<String, String> current = modernOptions();
+            org.json.JSONObject previous = readModernState();
+            if (previous != null) {
+                current = ModernPerformanceProfile.restore(current,
+                    modernJsonMap(previous.getJSONObject("before")),
+                    modernJsonMap(previous.getJSONObject("applied")));
+            }
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            java.util.Map<String, String> applied = ModernPerformanceProfile.settings(
+                dm.widthPixels, dm.heightPixels, height, current);
+            org.json.JSONObject state = new org.json.JSONObject();
+            state.put("before", modernMapJson(ModernPerformanceProfile.snapshot(current, applied)));
+            state.put("applied", modernMapJson(applied));
+            state.put("height", height);
+            java.util.Map<String, String> next = new java.util.LinkedHashMap<>(current);
+            next.putAll(applied);
+            if (!prefs.edit().putString(PREF_MODERN_STATE, state.toString()).commit()) {
+                throw new java.io.IOException("Cannot save profile backup");
+            }
+            try {
+                saveModernOptions(next);
+            } catch (java.io.IOException | RuntimeException e) {
+                android.content.SharedPreferences.Editor edit = prefs.edit();
+                if (oldState == null) edit.remove(PREF_MODERN_STATE);
+                else edit.putString(PREF_MODERN_STATE, oldState);
+                edit.commit();
+                throw e;
+            }
+            Toast.makeText(this, R.string.modern_profile_saved, Toast.LENGTH_LONG).show();
+            showTab(TAB_GRAPHICS);
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.modern_profile_error, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void restoreModernPerformance() {
+        try {
+            org.json.JSONObject state = readModernState();
+            if (state == null) return;
+            java.util.Map<String, String> current = modernOptions();
+            saveModernOptions(ModernPerformanceProfile.restore(current,
+                modernJsonMap(state.getJSONObject("before")),
+                modernJsonMap(state.getJSONObject("applied"))));
+            if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .remove(PREF_MODERN_STATE).commit()) {
+                throw new java.io.IOException("Cannot clear profile backup");
+            }
+            Toast.makeText(this, R.string.modern_profile_restored, Toast.LENGTH_LONG).show();
+            showTab(TAB_GRAPHICS);
+        } catch (Exception e) {
+            Toast.makeText(this, getString(R.string.modern_profile_error, e.getMessage()), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void buildModernPerformanceSection(LinearLayout root) {
+        LinearLayout content = UiKit.card(root);
+        TextView status = UiKit.sectionHeader(content, R.drawable.ic_gzh_chip,
+            getString(R.string.modern_profile_title), true);
+        String active = getString(R.string.modern_profile_off);
+        try {
+            org.json.JSONObject state = readModernState();
+            if (state != null) active = getString(R.string.modern_profile_active, state.getInt("height"));
+        } catch (org.json.JSONException ignored) {}
+        status.setText(active);
+        UiKit.supporting(content, getString(R.string.modern_profile_desc));
+        UiKit.button(content, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_check,
+            getString(R.string.modern_profile_smooth),
+            () -> applyModernPerformance(ModernPerformanceProfile.SMOOTH));
+        UiKit.button(content, UiKit.BTN_TONAL, R.drawable.ic_gzh_display,
+            getString(R.string.modern_profile_quality),
+            () -> applyModernPerformance(ModernPerformanceProfile.QUALITY));
+        if (modernPerformanceEnabled(this)) {
+            UiKit.button(content, UiKit.BTN_TONAL, R.drawable.ic_gzh_refresh,
+                getString(R.string.modern_profile_restore), this::restoreModernPerformance);
+        }
+        UiKit.helpText(content, getString(R.string.modern_profile_help));
     }
 
     // GeneralsX @feature Android port render-backend picker 07/09/2026 -

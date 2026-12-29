@@ -306,6 +306,19 @@ public class GeneralsZHActivity extends SDLActivity {
         }
 
         super.onCreate(savedInstanceState);
+        // The OEM controls this mode, and many phones do not implement it.
+        // Request more predictable long-session performance only after opt-in.
+        if (SetupActivity.modernPerformanceEnabled(this)) {
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                if (pm != null && pm.isSustainedPerformanceModeSupported()) {
+                    getWindow().setSustainedPerformanceMode(true);
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Sustained performance mode unavailable", e);
+            }
+        }
+
     }
 
     // GeneralsX @bugfix Android port 02/08/2026 A tester reported the camera

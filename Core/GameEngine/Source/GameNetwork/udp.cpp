@@ -117,12 +117,18 @@ AsciiString GetWSAErrorString( Int error )
 UDP::UDP()
 {
   fd=0;
+#ifndef _WIN32
+  bcastFd=-1;
+#endif
 }
 
 UDP::~UDP()
 {
 	if (fd)
 		closesocket(fd);
+#ifndef _WIN32
+	SetBroadcastReceive(FALSE);
+#endif
 }
 
 Int UDP::Bind(const char *Host,UnsignedShort port)
@@ -303,6 +309,17 @@ Int UDP::Read(unsigned char *msg,UnsignedInt len,sockaddr_in *from)
 		}
     #endif
   }
+#ifndef _WIN32
+  // GeneralsX @bugfix Android LAN: nothing on the unicast socket, try the broadcast one
+  if (retval <= 0 && bcastFd != -1)
+  {
+    Int bret = from != nullptr
+      ? recvfrom(bcastFd, (char *)msg, len, 0, (struct sockaddr *)from, &alen)
+      : recvfrom(bcastFd, (char *)msg, len, 0, nullptr, nullptr);
+    if (bret > 0)
+      retval = bret;
+  }
+#endif
   return(retval);
 }
 
@@ -531,8 +548,56 @@ Int UDP::AllowBroadcasts(Bool status)
 	int retval;
 	BOOL val = status;
 	retval = setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (char *)&val, sizeof(BOOL));
+#ifndef _WIN32
+	// Only the LAN lobby enables broadcasts. Android already holds the
+	// Wi-Fi multicast lock during foreground gameplay (Compat3).
+	SetBroadcastReceive(status);
+#endif
 	if (retval == 0)
 		return TRUE;
 	else
 		return FALSE;
 }
+
+#ifndef _WIN32
+
+// GeneralsX @bugfix Android LAN: Winsock delivers broadcasts to a socket bound to a
+// unicast address, POSIX does not, so LAN lobby announcements (sent to
+// 255.255.255.255) never arrived and no games were listed. Catch them on a second,
+// receive-only socket bound to the broadcast address. Sends stay on fd, so broadcasts
+// still leave through the interface of the chosen local IP.
+void UDP::SetBroadcastReceive(Bool enable)
+{
+	if (!enable)
+	{
+		if (bcastFd != -1)
+		{
+			close(bcastFd);
+			bcastFd = -1;
+		}
+		return;
+	}
+	// already open, not bound yet, or bound to INADDR_ANY (which receives broadcasts)
+	if (bcastFd != -1 || fd <= 0 || addr.sin_addr.s_addr == htonl(INADDR_ANY))
+		return;
+
+	Int b = socket(AF_INET, SOCK_DGRAM, DEFAULT_PROTOCOL);
+	if (b == -1)
+	{
+		fprintf(stderr, "LAN discovery: broadcast receive socket unavailable\n");
+		return;
+	}
+	int one = 1;
+	setsockopt(b, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+	struct sockaddr_in baddr = addr;
+	baddr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+	if (bind(b, (struct sockaddr *)&baddr, sizeof(baddr)) != 0 ||
+	    fcntl(b, F_SETFL, fcntl(b, F_GETFL, 0) | O_NONBLOCK) != 0)
+	{
+		fprintf(stderr, "LAN discovery: unable to bind broadcast receiver (errno=%d)\n", errno);
+		close(b);
+		return;
+	}
+	bcastFd = b;
+}
+#endif

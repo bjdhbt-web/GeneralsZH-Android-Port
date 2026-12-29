@@ -32,6 +32,38 @@
 #include <errno.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <string.h>
+#include <algorithm>
+#include <vector>
+
+// GeneralsX @bugfix Android LAN: interfaces that can reach other players on a LAN
+// (Wi-Fi client, phone hotspot, Ethernet, USB tethering) as opposed to mobile data
+// (rmnet*, ccmni*) or VPN tunnels (tun*).
+static bool isLanInterface(const char *name)
+{
+	static const char *const prefixes[] = { "wlan", "swlan", "ap", "softap", "eth", "rndis", "ncm", "usb" };
+	for (const char *prefix : prefixes)
+	{
+		if (strncmp(name, prefix, strlen(prefix)) == 0)
+			return true;
+	}
+	return false;
+}
+
+// GeneralsX @feature 18/10/2026 Android LAN: virtual-LAN VPNs (MiniLAN, Tailscale, ZeroTier) give each player
+// an address in the shared address space 100.64.0.0/10 on a tun interface. That tunnel is the LAN the players
+// share, so list it like Wi-Fi; other VPN tunnels (privacy VPNs) and mobile data (rmnet/ccmni, which may also use
+// 100.64/10) stay excluded.
+// GeneralsX @tweak Android port 19/10/2026 (with PR #54) Listed after the Wi-Fi and cable addresses, not by
+// number: the first address is every default -- the LAN lobby's, Options' and Direct Connect's -- and a phone
+// that merely runs Tailscale for something else would otherwise host and look for LAN games inside the tunnel,
+// where its friends on the same Wi-Fi cannot see them (Tailscale carries no broadcasts at all). A player who
+// plays over the virtual LAN picks its 100.x address under Options -> IP Address once; with no other network
+// up it is the only address and the default anyway.
+static bool isVirtualLanTunnel(const char *name, UnsignedInt hostAddr)
+{
+	return strncmp(name, "tun", 3) == 0 && (hostAddr & 0xFFC00000u) == 0x64400000u;
+}
 #endif
 
 IPEnumeration::IPEnumeration()
@@ -95,6 +127,19 @@ EnumeratedIP * IPEnumeration::getAddresses()
 	struct ifaddrs *ifaddr = nullptr;
 	if (getifaddrs(&ifaddr) == 0)
 	{
+		// GeneralsX @bugfix Android LAN: the list is sorted by address and the LAN lobby
+		// binds to the first entry, so a carrier's 10.x mobile-data address beat Wi-Fi's
+		// 192.168.x and the lobby broadcast into the mobile network. List only LAN
+		// interfaces when there are any; fall back to every interface otherwise.
+		auto countIPs = [this]() {
+			Int n = 0;
+			for (EnumeratedIP *p = m_IPlist; p != nullptr; p = p->getNext())
+				++n;
+			return n;
+		};
+		std::vector<UnsignedInt> tunnelAddresses;
+		const Int countBefore = countIPs();	// the multi-instance 127.x entry, if any
+		for (int pass = 0; pass < 2 && countIPs() == countBefore; ++pass)
 		for (struct ifaddrs *ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next)
 		{
 			if (ifa->ifa_addr == nullptr)
@@ -111,11 +156,18 @@ EnumeratedIP * IPEnumeration::getAddresses()
 			{
 				continue;
 			}
-
 			const sockaddr_in *addr = reinterpret_cast<const sockaddr_in *>(ifa->ifa_addr);
 			// GeneralsX @bugfix BenderAI 31/03/2026 Use ntohl to convert from network byte order before extracting octets;
 			// reading s_addr byte-by-byte on little-endian platforms reverses the IPv4 octets.
 			const UnsignedInt hostAddr = ntohl(addr->sin_addr.s_addr);
+			if (pass == 0 && !isLanInterface(ifa->ifa_name))
+			{
+				if (!isVirtualLanTunnel(ifa->ifa_name, hostAddr))
+				{
+					continue;
+				}
+				tunnelAddresses.push_back(hostAddr);
+			}
 			addNewIP(
 				(UnsignedByte)((hostAddr >> 24) & 0xFF),
 				(UnsignedByte)((hostAddr >> 16) & 0xFF),
@@ -123,6 +175,33 @@ EnumeratedIP * IPEnumeration::getAddresses()
 				(UnsignedByte)(hostAddr & 0xFF));
 		}
 		freeifaddrs(ifaddr);
+
+		// The virtual-LAN addresses to the end of the list, in their own order.
+		EnumeratedIP *tunnels = nullptr, *tunnelsTail = nullptr;
+		EnumeratedIP *kept = nullptr, *keptTail = nullptr;
+		for (EnumeratedIP *ip = m_IPlist; ip != nullptr; )
+		{
+			EnumeratedIP *next = ip->getNext();
+			ip->setNext(nullptr);
+			const Bool tunnel = std::find(tunnelAddresses.begin(), tunnelAddresses.end(), ip->getIP()) != tunnelAddresses.end();
+			EnumeratedIP *&head = tunnel ? tunnels : kept;
+			EnumeratedIP *&tail = tunnel ? tunnelsTail : keptTail;
+			if (tail)
+				tail->setNext(ip);
+			else
+				head = ip;
+			tail = ip;
+			ip = next;
+		}
+		if (keptTail)
+		{
+			keptTail->setNext(tunnels);
+			m_IPlist = kept;
+		}
+		else
+		{
+			m_IPlist = tunnels;
+		}
 
 		if (m_IPlist)
 		{
@@ -250,5 +329,3 @@ AsciiString IPEnumeration::getMachineName()
 
 	return AsciiString(hostname);
 }
-
-

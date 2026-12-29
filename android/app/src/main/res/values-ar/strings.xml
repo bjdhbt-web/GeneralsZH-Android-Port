@@ -309,7 +309,7 @@
     <string name="setup_switch_logging">جمع السجلات</string>
     <string name="setup_switch_logging_desc">تسجيل سجلات اللعبة والأعطال والشبكة على الجهاز. أوقفه كي لا يُحفظ شيء في الخلفية حتى تعيد تشغيله. مطلوب للإبلاغ عن الأخطاء.</string>
     <string name="setup_card_updates">التحديثات</string>
-    <string name="setup_updates_help">تصل إصدارات المحرك الأحدث مباشرةً من GitHub المشروع دون إعادة تثبيت APK. كل تحديث موقّع، ويُتجاهل كل ما ليس له توقيع صحيح. إعدادات الشبكة وبيانات اللعب عبر الإنترنت موجودة في حساب GeneralsOnline.</string>
+    <string name="setup_updates_help">يستخدم Abodeh Play المحرك المدمج الخاص به فقط. لتحديث المحرك ثبّت إصدار APK من Abodeh Play. تبقى إعدادات الشبكة الموقعة وبيانات اللعب متاحة في شاشة GeneralsOnline.</string>
     <string name="setup_updates_status">المحرك: %1$s · آخر فحص: %2$s</string>
     <string name="setup_updates_engine_bundled">مدمج، إصدار %1$d</string>
     <string name="setup_updates_engine_updated">محدَّث، إصدار %1$d</string>

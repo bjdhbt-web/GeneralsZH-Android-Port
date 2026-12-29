@@ -154,7 +154,10 @@ final class UpdateManager {
     }
 
     /** The downloaded engine that is ready to run, or 0 if the APK's own engine should run. */
+    static boolean onlyBundledEngine() { return true; }
+
     static int activeEngineSeq(Context ctx) {
+        if (onlyBundledEngine()) return 0;
         int seq = readInt(activeEngineMarker(ctx));
         if (seq <= 0 || seq <= bundledEngineSeq(ctx) || seq == readInt(badEngineMarker(ctx))) {
             return 0;
@@ -430,6 +433,7 @@ final class UpdateManager {
     }
 
     private static void applyEngine(Context ctx, JSONObject engine, Result r) throws Exception {
+        if (onlyBundledEngine()) return;
         int seq = engine.optInt("seq", 0);
         r.engineSeq = seq;
         if (seq <= bundledEngineSeq(ctx) || seq == readInt(badEngineMarker(ctx))) {

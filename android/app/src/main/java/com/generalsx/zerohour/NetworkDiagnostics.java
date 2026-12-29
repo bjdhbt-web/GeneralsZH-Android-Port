@@ -170,6 +170,8 @@ final class NetworkDiagnostics {
         dns(r, progress);
         endpoints(ctx, r, progress);
         session(ctx, r);
+        step(progress, "LAN compatibility");
+        LanCompatibility.append(ctx, r);
 
         r.append('\n');
         r.append("--- end of report ---\n");

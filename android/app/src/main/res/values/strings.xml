@@ -316,7 +316,7 @@
     <string name="setup_switch_logging">Collect logs</string>
     <string name="setup_switch_logging_desc">Write game, crash and network logs to the device. Turn off to keep nothing in the background; the logs stay off until you turn this back on. Needed for bug reports.</string>
     <string name="setup_card_updates">Updates</string>
-    <string name="setup_updates_help">Newer engine builds come straight from the project\'s GitHub, without reinstalling the APK. Every update is signed; anything without a valid signature is ignored. Network settings and network game data are on the GeneralsOnline account screen.</string>
+    <string name="setup_updates_help">Abodeh Play always loads its own bundled engine. Install an Abodeh Play APK to update it. Signed network settings and community game data remain available on the GeneralsOnline account screen.</string>
     <string name="setup_updates_status">Engine: %1$s · Last check: %2$s</string>
     <string name="setup_updates_engine_bundled">built-in, build %1$d</string>
     <string name="setup_updates_engine_updated">updated, build %1$d</string>

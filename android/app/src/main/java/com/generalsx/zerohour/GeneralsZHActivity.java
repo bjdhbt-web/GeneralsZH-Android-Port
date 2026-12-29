@@ -56,6 +56,69 @@ import java.io.OutputStream;
 
 public class GeneralsZHActivity extends SDLActivity {
 
+    // Compat3: Wi-Fi hardware may filter incoming broadcast/multicast frames.
+    // Our cached C++ engines do not have the newer upstream LAN JNI callback,
+    // so hold a non-reference-counted lock only while the game is foreground.
+    // No network is rebound; normal routing, VPN, account login and native
+    // simulation are unchanged. Release on pause/destroy to avoid a battery leak.
+    private android.net.wifi.WifiManager.MulticastLock lanDiscoveryLock;
+
+    private synchronized void acquireLanDiscovery() {
+        try {
+            if (lanDiscoveryLock == null) {
+                android.net.wifi.WifiManager wifi =
+                    (android.net.wifi.WifiManager) getApplicationContext()
+                        .getSystemService(WIFI_SERVICE);
+                if (wifi == null) return;
+                lanDiscoveryLock = wifi.createMulticastLock("AbodehPlay-LAN");
+                lanDiscoveryLock.setReferenceCounted(false);
+            }
+            if (!lanDiscoveryLock.isHeld()) {
+                lanDiscoveryLock.acquire();
+                Log.i(TAG, "LAN discovery: Wi-Fi multicast reception enabled");
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "LAN discovery: Wi-Fi multicast lock unavailable", e);
+        }
+    }
+
+    private synchronized void releaseLanDiscovery() {
+        try {
+            if (lanDiscoveryLock != null && lanDiscoveryLock.isHeld()) {
+                lanDiscoveryLock.release();
+                Log.i(TAG, "LAN discovery: Wi-Fi multicast reception released");
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "LAN discovery: lock release failed", e);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        acquireLanDiscovery();
+        super.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        try {
+            super.onPause();
+        } finally {
+            releaseLanDiscovery();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            releaseLanDiscovery();
+        } finally {
+            super.onDestroy();
+        }
+    }
+
+
+
     private static final String TAG = "GeneralsZH";
 
     // GeneralsX @feature Android port 23/09/2026 Launch options from the Replay check
